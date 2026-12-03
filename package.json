@@ -1,0 +1,11 @@
+{
+  "name":"truckora","version":"10.0.0","private":true,"type":"module","engines":{"node":"24.x"},
+  "scripts":{
+    "start":"node scripts/start.mjs",
+    "stop":"node scripts/start.mjs --stop",
+    "setup":"npm ci --prefix backend && npm ci --prefix frontend",
+    "build":"npm run build --prefix frontend && node scripts/build-server.mjs",
+    "test":"npm test --prefix frontend && node --test tests/api.test.mjs tests/storage.test.mjs",
+    "backup":"node scripts/backup.mjs"
+  }
+}
