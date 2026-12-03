@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {mkdtempSync,readFileSync,rmSync,readdirSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
-test('upgrade populated schema v1, reopen v8 and restore online backup',()=>{
+test('upgrade populated schema v1, reopen v11 and restore online backup',()=>{
   const dir=mkdtempSync(resolve(tmpdir(),'truckora-restore-')),file=resolve(dir,'old.sqlite')
   try{
     const old=new DatabaseSync(file)
@@ -19,7 +19,7 @@ test('upgrade populated schema v1, reopen v8 and restore online backup',()=>{
     execFileSync(process.execPath,['scripts/backup.mjs'],{cwd:root,env})
     const db=new DatabaseSync(resolve(dir,readdirSync(dir).find(x=>x.startsWith('truckora-'))),{readOnly:true})
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version,8)
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,11)
     assert.equal(db.prepare('SELECT name FROM users WHERE email=?').get('v1@invalid.test').name,'Upgrade')
     assert.equal(db.prepare('SELECT count(*) n FROM driver_checks').get().n,0)
     db.close()

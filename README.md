@@ -1,4 +1,4 @@
-# TRUCKORA V10 TITAN GLOBAL
+# TRUCKORA V11 ULTIMATE
 
 An Uzbek-language freight marketplace for cargo owners, drivers and companies. Separate users can publish cargo, negotiate an offer, book a trip, exchange documents and messages, verify delivery and complete a shipment. SQLite stores the records on the server.
 

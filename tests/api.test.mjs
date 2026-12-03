@@ -45,7 +45,7 @@ test('Release API over a real local network and on-disk SQLite',async t=>{
   const trip={currentCity:cargo.origin,returnCity:cargo.destination,departureDate:date,start:'05:00',end:'22:15',availableKg:8000,availableVolume:20}
   let cid,bid,oid,tid,rt,adminId
   await t.test('schema, auth, validation, login/logout and session cookie',async()=>{
-    assert.equal((await anon.call('GET','/health')).schema,8)
+    assert.equal((await anon.call('GET','/health')).schema,11)
     const d=new DatabaseSync(dbPath,{readOnly:true});assert.equal(d.prepare('PRAGMA integrity_check').get().integrity_check,'ok');d.close()
     await anon.call('GET','/workspace',null,401)
     await anon.call('POST','/register',account('admin','bad'),400)
@@ -207,6 +207,18 @@ test('Release API over a real local network and on-disk SQLite',async t=>{
     await rival.call('POST','/companies/join',{code:invite.code})
     assert.ok((await rival.call('GET','/companies')).some(c=>c.id===tenant))
     await rival.call('POST',tenantPath+'/departments',{name:'Dispatch'},403)
+    const vehicle=(await rival.call('GET','/workspace')).vehicles[0]
+    const fleetId=(await rival.call('POST',tenantPath+'/fleet',{vehicleId:vehicle.id,mileage:100},201)).id
+    await stranger.call('POST',tenantPath+'/fuel',{fleetId,day:localDay(),mileage:120,liters:10,expense:120000},201)
+    const job={title:'Cotton dispatch',origin:'Samarqand',destination:'Toshkent',vehicle:vehicles[0],weightKg:2000,volume:5,price:2500000}
+    const jobId=(await stranger.call('POST',tenantPath+'/jobs',job,201)).id
+    const period={startsAt:localDay(8)+'T06:00',endsAt:localDay(8)+'T22:00'}
+    const suggestions=await stranger.call('POST',tenantPath+'/recommendations',{jobId,...period})
+    assert.ok(suggestions[0].km>0);assert.equal(suggestions[0].fuelMargin,job.price-Math.round(suggestions[0].km*30*12000/100))
+    const assign={jobId,...period,fleetId,driverId:vehicle.driverId}
+    await stranger.call('POST',tenantPath+'/assignments',assign,201)
+    const secondJob=(await stranger.call('POST',tenantPath+'/jobs',job,201)).id
+    await stranger.call('POST',tenantPath+'/assignments',{...assign,jobId:secondJob},409)
     const {status,...args}=cargo
     args.cargoType='Private cotton draft'
     const request={question:'Yuk qoralamasi',tool:'draftCargo',args}
@@ -278,6 +290,55 @@ test('Release API over a real local network and on-disk SQLite',async t=>{
     assert.ok(identity.factor)
     await rival.call('DELETE','/identity/sessions/'+identity.sessions.find(s=>!s.current).sessionId,{},204)
     await second.call('GET','/me',null,401)
+  })
+  await t.test('private business accounts, saved offers, settlement and one fuel expense',async()=>{
+    const car=(await driver.call('GET','/business')).vehicles[0]
+    await owner.call('GET','/business',null,403)
+    const fields={origin:'Toshkent',destination:'Samarqand',title:'Paxta',source:'telegram',contact:'',revenue:2000000,loaded:300,empty:20,weight:3000,consumption:30,fuelPrice:12000,commission:0,driver:0,service:0,wear:0,road:0,expenses:0}
+    const q=await driver.call('POST','/business/quotes',fields,201)
+    const base='/business/quotes/'+q.id+'/complete'
+    await rival.call('POST',base,{vehicleId:car.id},404)
+    await driver.call('POST',base,{vehicleId:car.id},204)
+    await driver.call('POST',base,{vehicleId:car.id},409)
+    const fuel={vehicleId:car.id,mileage:1000,liters:20,price:12000,fullTank:true}
+    await rival.call('POST','/business/fuel',fuel,404)
+    await driver.call('POST','/business/fuel',fuel,201)
+    await driver.call('POST','/business/fuel',fuel,409)
+    await stop();await start()
+    const doc=await driver.call('GET','/business')
+    assert.equal(doc.fuel[0].amount,240000);assert.ok(doc.quotes.find(x=>x.id===q.id).completedOn)
+    await driver.call('POST','/business/service',{vehicleId:car.id,kind:'Moy',dueOn:localDay(),dueKm:1000},201)
+    const service=(await driver.call('GET','/business')).services[0]
+    await rival.call('POST','/business/service/'+service.id+'/finish',{amount:30000},404)
+    await driver.call('POST','/business/service/'+service.id+'/finish',{amount:30000},204)
+    await driver.call('POST','/business/service/'+service.id+'/finish',{amount:30000},409)
+    const rows=(await driver.call('GET','/business/report?period=week')).entries
+    assert.ok(rows.some(r=>r.category==='external'&&r.amount===2000000))
+    assert.equal(rows.filter(r=>r.category==='fuel'&&r.amount===-240000).length,1)
+    assert.ok(rows.some(r=>r.category==='maintenance'&&r.amount===-30000))
+    const invoice={source:'quote:'+q.id,customer:'Cotton buyer',dueOn:'2026-01-01'}
+    await rival.call('POST','/business/debts',invoice,404)
+    const debt=(await driver.call('POST','/business/debts',invoice,201)).id
+    await driver.call('POST','/business/debts',invoice,409)
+    const pay='/business/debts/'+debt+'/payments',payment={amount:750000,requestKey:'partial-first-test'}
+    await rival.call('POST',pay,payment,404)
+    const first=await driver.call('POST',pay,payment,201)
+    assert.equal((await driver.call('POST',pay,payment,201)).id,first.id)
+    await driver.call('POST',pay,{...payment,amount:1},409)
+    await driver.call('POST',pay,{amount:1500000,requestKey:'too-large-test'},409)
+    await stop();await start()
+    const book=await driver.call('GET','/business')
+    assert.equal(book.debts[0].outstanding,1250000);assert.equal(book.payments.length,1)
+    const report=await driver.call('GET','/business/report')
+    const assistant=await driver.call('POST','/copilot/ask',{question:'Biznes tahlili'},201)
+    assert.equal(assistant.turn.tool,'business');assert.match(assistant.turn.answer,/qarzdorlik/)
+    await owner.call('POST','/copilot/ask',{question:'Biznes tahlili'},403)
+    for(const kind of ['order','delivery'])assert.equal((await driver.call('GET',path()+'/contract.pdf?kind='+kind)).subarray(0,4).toString(),'%PDF')
+    assert.ok((await driver.call('GET','/workspace')).drivers.some(v=>v.reviewCount>0&&v.finished>0))
+    assert.equal(report.received,750000);assert.equal(report.billed,2000000);assert.deepEqual(report.entries,rows)
+    await driver.call('POST',pay,{amount:1250000,requestKey:'remaining-test'},201)
+    assert.equal((await driver.call('GET','/business')).debts[0].outstanding,0)
+    assert.equal((await rival.call('GET','/business')).quotes.length,0)
   })
   await t.test('process restart preserves independent sessions, rows, timeline and private scope',async()=>{
     const snap=await owner.call('GET','/workspace'),detail=await driver.call('GET',path())

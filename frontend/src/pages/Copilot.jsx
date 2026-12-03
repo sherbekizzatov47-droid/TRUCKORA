@@ -71,7 +71,7 @@ export function Copilot(){
       <label>Tarixdan qidirish<input type="search" maxLength={100} value={filter} onChange={e=>setFilter(e.target.value)}/></label>
       <div className="pilot-threads">{threads.map(t=><button type="button" disabled={busy} className="pilot-thread" key={t.id} aria-current={thread===t.id} onClick={()=>open(t.id)}><b>{t.title}</b><small>{t.updatedAt} UTC</small></button>)}{!threads.length&&<small className="voice-note">Suhbat topilmadi.</small>}</div></aside>
     <section className="pilot-pane"><h2>{thread?'Suhbat #'+thread:'Yordamchi bilan suhbat'}</h2>
-      {!turns.length&&<div className="pilot-actions">{prompts.map(p=><button type="button" className="button small" disabled={busy} key={p} onClick={()=>ask(p)}>{p}</button>)}</div>}
+      {!turns.length&&<div className="pilot-actions">{( ['driver','business'].includes(user.role)?[...prompts,'Biznes tahlili']:prompts).map(p=><button type="button" className="button small" disabled={busy} key={p} onClick={()=>ask(p)}>{p}</button>)}</div>}
       {turns.map(t=><article className="pilot-turn" key={t.id}><h3>{t.question}</h3><div><Paragraph text={t.answer}/></div>
         {t.cards.map((c,i)=><Link key={i} to={c.url} className="pilot-card"><small>{c.kind}</small><strong>{c.title}</strong>{c.detail&&<span>{c.detail}</span>}</Link>)}
         {t.state==='pending'?<div className="pilot-actions"><button type="button" disabled={busy} className="button primary" onClick={()=>decide(t.actionId,'confirm')}>Qoralamani tasdiqlash</button><button type="button" className="button" disabled={busy} onClick={()=>decide(t.actionId,'cancel')}>Bekor qilish</button></div>:t.state&&<small className="pilot-time">{t.state==='confirmed'?'Qoralama saqlandi':'Bekor qilindi'}</small>}</article>)}

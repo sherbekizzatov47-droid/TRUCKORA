@@ -84,12 +84,17 @@ export function shipments(app){
   })
   app.get('/api/bookings/:id/contract.pdf',(req,res)=>{
     const b=participant(req), c=one('SELECT * FROM cargo WHERE id=?',b.cargoId)
-    const doc=new PDFDocument({size:'A4',margin:52,font:resolve(root,'backend/assets/DejaVuSans.ttf'),info:{Title:'Truckora • Tashish kelishuvi #'+b.id}})
+    const kind=choice(req.query.kind||'agreement',['agreement','order','delivery'])
+    const delivered=kind==='delivery'?one("SELECT createdAt FROM events WHERE bookingId=? AND status='delivered' ORDER BY id DESC LIMIT 1",b.id):null
+    if(kind==='delivery'&&!delivered)fail(409,'Yetkazish hali tasdiqlanmagan.')
+    const title={agreement:'Tashish kelishuvi',order:'Transport buyurtmasi',delivery:'Yetkazish tasdig‘i'}[kind]
+    const doc=new PDFDocument({size:'A4',margin:52,font:resolve(root,'backend/assets/DejaVuSans.ttf'),info:{Title:'Truckora • '+title+' #'+b.id}})
     res.setHeader('Content-Type','application/pdf');res.setHeader('Content-Disposition','attachment; filename="Truckora-'+b.id+'.pdf"')
     doc.pipe(res)
-    doc.rect(0,0,595,116).fill('#102c23').fillColor('#67df99').fontSize(17).text('TRUCKORA',52,32).fillColor('#ffffff').fontSize(25).text('Tashish kelishuvi',52,61)
+    doc.rect(0,0,595,116).fill('#102c23').fillColor('#67df99').fontSize(17).text('TRUCKORA',52,32).fillColor('#ffffff').fontSize(25).text(title,52,61)
     doc.y=150;doc.fillColor('#18362a').fontSize(12)
     const rows=[['Kelishuv','TR-'+String(b.id).padStart(6,'0')],['Sana (UTC)',b.createdAt],['Yuk egasi',b.ownerName],['Haydovchi',b.driverName],['Yuk',c.cargoType],['Yo‘nalish',c.origin+' → '+c.destination],['Og‘irlik va hajm',c.weightKg+' kg / '+c.volume+' m³'],['Olib ketish',c.pickupDate],['Yetkazish muddati',c.deliveryDeadline],['Kelishilgan narx',b.amount.toLocaleString('uz-UZ')+' so‘m']]
+    if(delivered)rows.push(['Tasdiqlangan vaqt (UTC)',delivered.createdAt])
     for(const [key,value] of rows)doc.text(key+'  ·  '+value,{width:480}).moveDown(.55)
     doc.moveDown().fontSize(10).text('Platforma komissiyasi 5%. Yukni olish va topshirish bir martalik kodlar bilan tasdiqlanadi. Bu elektron imzosiz buyurtma nusxasi.')
     doc.end()

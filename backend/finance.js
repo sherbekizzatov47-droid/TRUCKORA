@@ -149,6 +149,9 @@ function analytics(user,start,end,platform){
   }
   const cost=platform?[]:all('SELECT occurredOn, SUM(amount) total FROM finance_expenses WHERE userId=? AND occurredOn BETWEEN ? AND ? GROUP BY occurredOn',user.id,start,end)
   for(const c of cost){const p=grouped.get(c.occurredOn)||{day:c.occurredOn,income:0,expenses:0,refunds:0};p.expenses+=c.total;grouped.set(c.occurredOn,p)}
+  if(!platform)for(const row of all("SELECT completedOn AS day,SUM(json_extract(fields,'$.revenue')) income FROM business_quotes WHERE userId=? AND completedOn BETWEEN ? AND ? GROUP BY completedOn",user.id,start,end)){
+    const day=grouped.get(row.day)||{day:row.day,income:0,expenses:0,refunds:0};day.income+=row.income;grouped.set(row.day,day)
+  }
   const days=[...grouped.values()].sort((a,b)=>a.day.localeCompare(b.day))
   const volume=one(`SELECT COUNT(*) completed, COALESCE(SUM(b.amount),0) gross FROM bookings b JOIN ledger l ON l.bookingId=b.id AND l.kind='freight'
     WHERE ${scope} AND date(l.createdAt,'+5 hours') BETWEEN ? AND ?`,...params,start,end)

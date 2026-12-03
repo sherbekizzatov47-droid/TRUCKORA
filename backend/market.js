@@ -5,8 +5,9 @@ import { evaluate, matchReason } from '../frontend/src/features/matching/engine.
 import { equipmentIssue, cargoIssue, tripEquipmentIssue, auctionClosed, expiredOffer } from '../frontend/src/features/matching/equipment.js'
 import { conflictsWithCompanyWork, vehicleCompanyWork } from './company.js'
 
-export const tripQuery = `SELECT t.*,v.driverId,v.plate,v.vehicle,v.capacityKg,v.volume,v.lengthM,v.widthM,v.heightM,u.name,
+export const tripQuery = `SELECT t.*,v.driverId,v.archived,v.plate,v.vehicle,v.capacityKg,v.volume,v.lengthM,v.widthM,v.heightM,u.name,
  (SELECT updatedAt FROM vehicle_listing_photos WHERE vehicleId=v.id) listingPhoto,
+ (SELECT count(*) FROM reviews r JOIN bookings b ON b.id=r.bookingId WHERE r.subjectId=v.driverId AND b.status='completed') reviewCount,
  (SELECT avg(stars) FROM reviews WHERE subjectId=v.driverId) rating,
  (SELECT count(*) FROM bookings WHERE driverId=v.driverId AND status='completed') finished,
  (SELECT count(*) FROM bookings WHERE driverId=v.driverId AND status='cancelled') cancelled
@@ -21,7 +22,7 @@ const record = (o,actor,action) => run('INSERT INTO offer_history(offerId,actorI
 const offerQuery = 'SELECT o.*,c.ownerId,c.pickupDate,c.closesAt,c.negotiable,c.offeredPriceUZS FROM offers o JOIN cargo c ON c.id=o.cargoId'
 const ownedOffer = (id,userId) => must(one(offerQuery+' WHERE o.id=? AND (o.driverId=? OR c.ownerId=?)',id,userId,userId))
 export function available(t){
-  if(tripEquipmentIssue(t)||tripEnd(t)<=Date.now())return false
+  if(t.archived||tripEquipmentIssue(t)||tripEnd(t)<=Date.now())return false
   return !conflictsWithCompanyWork(t) && !one("SELECT id FROM bookings WHERE driverId=? AND status NOT IN ('cancelled','completed') AND tripId IN (SELECT id FROM trips WHERE departureDate=?)",t.driverId,t.departureDate)
 }
 export function match(t,c){
@@ -70,6 +71,7 @@ function vehicleFields(b){
   return v
 }
 function tripFields(b,v){
+  if(v.archived)fail(409,"Transport arxivda.")
   const t={vehicleId:v.id,currentCity:city(b.currentCity),returnCity:city(b.returnCity),departureDate:day(b.departureDate),start:clock(b.start),end:clock(b.end),
     availableKg:b.availableKg,availableVolume:b.availableVolume}
   if(t.currentCity===t.returnCity||t.start>=t.end||tripEnd(t)<=Date.now())fail(400,'Safar yo‘nalishi yoki vaqti noto‘g‘ri.')
@@ -145,7 +147,7 @@ export function market(app){
   for(const editing of [false,true]){
     const method=editing?'put':'post',suffix=editing?'/:id':''
     app[method]('/api/vehicles'+suffix,(req,res)=>{
-      role(req,'driver')
+      role(req,'driver','business')
       const fields=vehicleFields(req.body)
       const id=editing?must(one('SELECT id FROM vehicles WHERE id=? AND driverId=?',req.params.id,req.user.id)).id:0
       if(one('SELECT id FROM vehicles WHERE plate=? AND id<>?',fields.plate,id))fail(409,'Bu davlat raqami band.')

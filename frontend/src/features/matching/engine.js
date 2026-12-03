@@ -32,6 +32,7 @@ export function returnEconomics(baseKm, totalKm, loadedKm, revenue) {
     gain:revenue-commission-(operating-emptyCost)}
 }
 export function matchReason(driver,c) {
+  if (driver.archived) return 'Transport arxivda.'
   if (driver.busy) return 'Safar boshqa buyurtma yoki kompaniya ishi bilan band.'
   if (driver.volume != null && tripEquipmentIssue(driver)) return tripEquipmentIssue(driver)
   if (c.volume != null && cargoIssue(c)) return cargoIssue(c)

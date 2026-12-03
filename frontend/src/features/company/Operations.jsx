@@ -42,7 +42,7 @@ function Assign({job,data,change,prefix}){
         <button type="button" className="button small" onClick={()=>setPairs(null)}>Vaqtni o‘zgartirish</button>
         {pairs.length>0?<div className="company-roster"><h3>Tavsiya etilgan transport</h3>{pairs.map(p=><Action key={p.fleetId} onClick={async()=>{
           await change('/assignments','POST',{jobId,fleetId:p.fleetId,driverId:p.driverId,...interval});close()
-        }}>{p.plate} · {p.driverName} · {p.spareKg} kg zaxira · Tayinlash</Action>)}</div>:<p>Shu vaqt va sig‘imga mos, biriktirilgan transport topilmadi.</p>}
+        }}>{p.plate} · {p.driverName} · {p.spareKg} kg zaxira · ≈ {p.km} km · {p.fuelMargin==null?'Yoqilg‘i narxi noma’lum':'Yoqilg‘idan keyin ≈ '+money(p.fuelMargin)} · Tayinlash</Action>)}</div>:<p>Shu vaqt va sig‘imga mos, biriktirilgan transport topilmadi.</p>}
         {data.fleet.length>0&&data.members.some(m=>m.role==='driver')&&<details><summary>Haydovchi va transportni alohida tanlash</summary>
           <Form fields={[opt('driverId','Haydovchi',data.members.filter(m=>m.role==='driver').map(m=>[m.userId,m.name])),opt('fleetId','Transport',fleetOptions(data.fleet))]} submit="Tanlangan reysni tayinlash" onSave={async b=>{
             await change('/assignments','POST',{...ids(b,'fleetId','driverId'),jobId,...interval});close()

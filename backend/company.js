@@ -1,3 +1,4 @@
+import {routeDistance} from '../frontend/src/features/analytics/routes.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { all, one, run, transaction } from './db.js'
 import { choice, city, fail, log, must, number, str, vehicle } from './common.js'
@@ -180,6 +181,7 @@ export function company(app){
 
   app.post(slug+'/fleet',(req,res)=>{
     const c=access(req,'drive'),v=must(one('SELECT * FROM vehicles WHERE id=? AND driverId=?',id(req.body.vehicleId),req.user.id))
+    if(v.archived)fail(409,'Transport arxivda.')
     const issue=equipmentIssue(v)
     if(issue)fail(409,issue)
     if(one('SELECT id FROM company_fleet WHERE vehicleId=? AND active=1',v.id))fail(409,'Transport boshqa avtoparkka biriktirilgan.')
@@ -249,7 +251,14 @@ export function company(app){
     const job=must(one('SELECT * FROM company_jobs WHERE companyId=? AND id=?',c.id,id(req.body.jobId)))
     if(one("SELECT 1 FROM company_assignments WHERE jobId=? AND status!='cancelled'",job.id))return res.json([])
     const candidates=all("SELECT f.id fleetId,f.driverId,u.name driverName,v.* FROM company_fleet f JOIN vehicles v ON v.id=f.vehicleId JOIN company_members m ON m.companyId=f.companyId AND m.userId=f.driverId AND m.active=1 AND m.role='driver' JOIN users u ON u.id=f.driverId WHERE f.companyId=? AND f.active=1 AND v.vehicle=? AND v.capacityKg>=? AND v.volume>=? ORDER BY v.capacityKg,v.volume,f.id",c.id,job.vehicle,job.weightKg,job.volume)
-    res.json(candidates.filter(v=>!equipmentIssue(v)&&!blocked(v.id,v.driverId,start,end)&&!marketOverlap(v.id,v.driverId,start,end)).map(v=>({fleetId:v.fleetId,driverId:v.driverId,driverName:v.driverName,plate:v.plate,spareKg:v.capacityKg-job.weightKg})))
+    const km=routeDistance([job.origin,...JSON.parse(job.stops),job.destination])
+    const matches=candidates.filter(v=>!v.archived&&!equipmentIssue(v)&&!blocked(v.id,v.driverId,start,end)&&!marketOverlap(v.id,v.driverId,start,end)).map(v=>{
+      const last=one('SELECT expense/liters price FROM company_fuel WHERE companyId=? AND fleetId=? AND expense>0 ORDER BY day DESC,id DESC LIMIT 1',c.id,v.fleetId)
+      const fuelMargin=last?job.price-Math.round(km*v.expectedFuel*last.price/100):null
+      return {fleetId:v.fleetId,driverId:v.driverId,driverName:v.driverName,plate:v.plate,spareKg:v.capacityKg-job.weightKg,km,fuelMargin}
+    })
+    res.json(matches.sort((a,b)=>(b.fuelMargin??-Infinity)-(a.fuelMargin??-Infinity)||a.spareKg-b.spareKg))
+
   })
   app.post(slug+'/assignments',(req,res)=>{
     const c=access(req,'dispatch'),b=req.body,[start,end]=period(b)

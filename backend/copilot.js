@@ -1,3 +1,6 @@
+import {businessReport} from './business-report.js'
+import {balances} from './receivables.js'
+import {result as estimatedProfit} from '../frontend/src/features/analytics/business.js'
 import {all,one,run,transaction} from './db.js'
 import {amount,city,day,vehicle,number,choice,str,fail,must,log} from './common.js'
 import {tripQuery,available,match,createCargoRecord} from './market.js'
@@ -7,7 +10,7 @@ import {cities,localDay,money} from '../frontend/src/data/places.js'
 import {cargoIssue,auctionClosed} from '../frontend/src/features/matching/equipment.js'
 import {calculate} from '../frontend/src/features/analytics/intelligence.js'
 
-const kinds=['cargo','drivers','matches','offers','shipments','finance','estimate','draftCargo','draftOffer','report','help']
+const kinds=['cargo','drivers','matches','offers','shipments','finance','estimate','draftCargo','draftOffer','report','business','help']
 const names={booked:'Bron qilindi',pickup:'Yuk olindi',transit:'Yo‘lda',delivered:'Yetkazildi',completed:'Yakunlandi',cancelled:'Bekor qilindi',disputed:'Nizoli',pending:'Kutilmoqda',accepted:'Qabul qilindi',rejected:'Rad etildi',withdrawn:'Qaytarildi'}
 const card=(kind,title,detail,url)=>({kind,title,detail,url})
 const reject=(message)=>fail(400,message)
@@ -17,6 +20,7 @@ function exactKeys(obj,keys){
 const numId=value=>number(value,1,Number.MAX_SAFE_INTEGER,true)
 function classify(q){
   const s=fold(q)
+  if(/biznes tahlili|qarzdor|debitor|yoqilgi xarajat|vehicle performance|business analytics/.test(s))return 'business'
   if(/qoralama|draft|черновик/.test(s))return 'help'
   if(/bozor hisoboti|bozor talabi|forecast|market report|market demand|прогноз|рыночный отчет/.test(s))return 'report'
   if(/smartmatch|tavsiya|mos yuk|recommend|рекоменд/.test(s))return 'matches'
@@ -72,6 +76,20 @@ function offerDraft(user,args){
 function answer(user,tool,args){
   const id=user.id,today=localDay()
   switch(tool){
+    case 'business':{
+      if(!['driver','business'].includes(user.role))fail(403,'Biznes hisobiga kirish kerak.')
+      const report=businessReport(id,'month'),debts=balances(id)
+      const fuel=report.entries.filter(r=>['fuel','company_fuel'].includes(r.category)).reduce((a,r)=>a-r.amount,0)
+      const vehicles=new Map()
+      for(const r of report.entries)if(r.vehicleId)vehicles.set(r.vehicleId,(vehicles.get(r.vehicleId)||0)+r.amount)
+      const top=[...vehicles].sort((a,b)=>b[1]-a[1])[0]
+      const due=one("SELECT count(*) n FROM vehicle_service s JOIN vehicles v ON v.id=s.vehicleId WHERE v.driverId=? AND s.completedOn IS NULL AND (s.dueOn<=? OR (s.dueKm>0 AND s.dueKm<=v.odometer))",id,today).n
+      const best=all('SELECT fields FROM business_quotes WHERE userId=?',id).map(q=>JSON.parse(q.fields)).sort((a,b)=>estimatedProfit(b).profit-estimatedProfit(a).profit)[0]
+      const answer=['Oxirgi 30 kun · qayd etilgan to‘lov '+money(report.received)+' · yoqilg‘i '+money(fuel),'Joriy qarzdorlik '+money(debts.reduce((n,d)=>n+d.outstanding,0))+' · muddati kelgan xizmatlar '+due]
+      if(top)answer.push('Transport #'+top[0]+' · biriktirilgan yozuvlar bo‘yicha eng yuqori natija '+money(top[1]))
+      if(best)answer.push('Saqlangan takliflar ichida eng yuqori taxminiy foyda: '+best.origin+' → '+best.destination+' · '+money(estimatedProfit(best).profit))
+      return {answer:answer.join('\n'),cards:[card('Hisobot','Moliyaviy yozuvlar','','/business/report'),card('SmartDebt','Hisoblar va to‘lovlar','','/business/debt')]}
+    }
     case 'report':{
       const lanes=all("SELECT origin,destination,count(*) n,avg(offeredPriceUZS) avg FROM cargo WHERE status='open' AND pickupDate>=? AND (closesAt IS NULL OR closesAt>strftime('%Y-%m-%dT%H:%M:%fZ','now')) GROUP BY origin,destination ORDER BY n DESC,origin,destination LIMIT 6",today)
       const months=[]

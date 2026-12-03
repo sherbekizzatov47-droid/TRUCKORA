@@ -1,7 +1,7 @@
 import {all,one,run,db,transaction} from './db.js'
 import {role,must,fail,choice,str,city,notify,log} from './common.js'
 import {performance} from 'node:perf_hooks'
-export const release='10.1.0'
+export const release='11.0.0'
 const metrics={start:Date.now(),requests:0,errors:0,durationMs:0}
 export function measure(req,res,next){
   const start=performance.now()

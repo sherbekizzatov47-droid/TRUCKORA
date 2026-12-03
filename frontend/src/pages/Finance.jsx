@@ -66,7 +66,7 @@ export function Finance(){
   }
   const active=doc?.plans.find(p=>p.id===doc.membership.plan),paid=doc?.plans.filter(p=>p.id!=='free')||[]
   const link=doc?location.origin+location.pathname+'?ref='+doc.referrals.code+'#/moliya':''
-  return <Page title="Moliya" description="Simulyatsiya · Barcha summalar so‘mda.">
+  return <Page title="Moliya" action={['driver','business'].includes(user.role)&&<Link className="button" to="/business/report">Biznes hisoboti</Link>} description="Simulyatsiya · Barcha summalar so‘mda.">
     {error&&<div role="alert">{error} <Action onClick={load}>Qayta urinish</Action></div>}
     {!doc&&!error&&<p role="status">Hisob yuklanmoqda…</p>}{doc&&<>
     <div className="stats">{[[Wallet,'Yechish mumkin',money(doc.wallet.available)],[Clock3,'So‘rovlar uchun band',money(doc.wallet.pending)],[ReceiptText,'Hisob qoldig‘i',money(doc.wallet.balance)],[Gift,'Tavsiya ballari',doc.referrals.points]].map(([Icon,label,value])=><article key={label}><Icon size={18}/><span>{label}</span><strong>{value}</strong></article>)}</div>

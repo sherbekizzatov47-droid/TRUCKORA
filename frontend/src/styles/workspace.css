@@ -144,3 +144,6 @@ details summary {cursor:pointer}
 .access-side input:-webkit-autofill{-webkit-text-fill-color:var(--color-ink);box-shadow:0 0 0 1000px var(--color-panel) inset;caret-color:var(--color-ink)}
 [data-theme=dark] .road-map .maplibregl-canvas{filter:invert(.91) hue-rotate(166deg) saturate(.72)}
 .road-map .maplibregl-popup-content button{color:inherit}
+
+@media(min-width:801px){.workspace.rail-collapsed{grid-template-columns:minmax(0,1fr)}.rail-collapsed .rail{display:none}}
+@media(max-width:800px){.desktop-rail{display:none}}

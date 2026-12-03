@@ -1,3 +1,4 @@
+import {business} from './business.js'
 import {company} from './company.js'
 import {copilot} from './copilot.js'
 import {planning} from './planning.js'
@@ -31,7 +32,7 @@ app.use((req,res,next)=>{
 app.use(express.json({limit:'48kb'}))
 app.get(['/health','/api/health'],(req,res)=>res.json({app:'truckora',version:release,ok:one('SELECT 1 ok').ok===1,schema:one('PRAGMA user_version').user_version}))
 marketing(app)
-auth(app);market(app);shipments(app);documents(app);operations(app);company(app);copilot(app);planning(app);finance(app)
+auth(app);market(app);shipments(app);documents(app);operations(app);company(app);copilot(app);planning(app);finance(app);business(app)
 app.get('/api/workspace',(req,res)=>{
   expireOffers()
   const u=req.user.id,today=localDay()
